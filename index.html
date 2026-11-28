@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fachada 3D - propuestas del tercer piso</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:Segoe UI,Arial,sans-serif;background:#cfe3f2}
+canvas{display:block;touch-action:none}
+.bar{position:fixed;left:0;right:0;display:flex;flex-wrap:wrap;gap:6px;padding:8px;justify-content:center}
+#top{top:0}
+button{border:1px solid #555;background:#fff;color:#222;padding:8px 12px;border-radius:6px;cursor:pointer;font-size:14px}
+button.on{background:#26343f;color:#fff}
+#info{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,.93);color:#222;padding:8px 12px;font-size:13px;text-align:center}
+#err{display:none;padding:90px 20px;text-align:center;color:#222}
+</style>
+</head>
+<body>
+<div id="err">No se pudo cargar el visor 3D. Se necesita conexión a internet.</div>
+<div class="bar" id="top">
+<button data-op="actual">Estado actual</button>
+<button data-op="A" class="on">A. Caja oscura</button>
+<button data-op="B">B. Marco sobrio</button>
+<button data-op="C">C. Toque de madera</button>
+<button id="azo" class="on">Azotea (etapa 2)</button>
+<button id="ran">Ranuras abiertas (comparar)</button>
+<button id="marco">Marcos negros en 2.º piso (opcional)</button>
+<button data-v="0,0.04">Vista frontal</button>
+<button data-v="-0.6,0.12">Vista izquierda</button>
+<button data-v="0.6,0.12">Vista derecha</button>
+<button id="png">Guardar imagen</button>
+</div>
+<div id="info"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+if(!window.THREE){document.getElementById('err').style.display='block';throw new Error('sin three.js');}
+var scene=new THREE.Scene();scene.background=new THREE.Color('#cfe3f2');
+var cam=new THREE.PerspectiveCamera(36,1,0.1,300);
+var ren=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+ren.setPixelRatio(window.devicePixelRatio||1);ren.shadowMap.enabled=true;
+document.body.appendChild(ren.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a8278,0.75));
+var sun=new THREE.DirectionalLight(0xffffff,0.55);sun.position.set(-8,18,14);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0005;
+var s=sun.shadow.camera;s.left=-18;s.right=18;s.top=18;s.bottom=-18;scene.add(sun);
+
+var M={};
+function mat(c,o){var k=c+'|'+(o||1);if(!M[k])M[k]=new THREE.MeshLambertMaterial({color:c,transparent:!!o,opacity:o||1});return M[k];}
+var grupo;
+/* x: 0 a 7 m (izquierda a derecha desde la calle). y: altura. z=0 frente del alero; negativo hacia el fondo */
+function box(x1,x2,y1,y2,z1,z2,c,o){
+ if(x2-x1<0.001||y2-y1<0.001)return;
+ var m=new THREE.Mesh(new THREE.BoxGeometry(x2-x1,y2-y1,z2-z1),mat(c,o));
+ m.position.set((x1+x2)/2-3.5,(y1+y2)/2,(z1+z2)/2);
+ m.castShadow=!o;m.receiveShadow=true;grupo.add(m);return m;}
+function vidrio(x1,x2,y1,y2,z,marco,cortes){
+ box(x1,x2,y1,y2,z-0.03,z,'#7f9aab',0.55);
+ var t=0.045;
+ box(x1,x2,y1,y1+t,z-0.04,z+0.02,marco);box(x1,x2,y2-t,y2,z-0.04,z+0.02,marco);
+ [x1,x2-t].concat((cortes||[]).map(function(c){return c-t/2;})).forEach(function(x){box(x,x+t,y1,y2,z-0.04,z+0.02,marco);});}
+
+var CLARO='#d9d5cd',OSCURO='#303338',MEDIO='#6b6f75',CEMENTO='#b9ad9a',LADRILLO='#b5653f',NEGRO='#17181a',ALUM='#d7d9da',MADERA='#8b5e3c';
+
+function base(op,marcosNegros){
+ var actual=op==='actual';
+ var muro=actual?CEMENTO:CLARO;
+ /* primer piso, retirado hasta el eje G */
+ box(0,7,0,2.73,-20.85,-0.85,actual?'#a89580':'#3a3c40');
+ box(0.35,2.75,0,2.35,-0.86,-0.82,'#55595f');box(3.75,6.65,0,2.35,-0.86,-0.82,'#55595f');
+ /* losa del 2.º piso y cuerpo posterior */
+ box(0,7,2.73,2.93,-20.85,0,muro);
+ box(0,7,2.93,5.53,-20.85,-1.9,muro);
+ /* frente del 2.º piso tal como está construido (según fotos) */
+ box(0,7,2.93,4.15,-0.15,0,muro);
+ /* paredes laterales completas, sin huecos */
+ box(0,0.2,2.93,5.53,-1.9,0,muro);
+ box(6.72,7,2.93,5.53,-1.9,0,muro);
+ box(3.15,3.4,4.15,5.53,-0.2,0,muro);
+ box(3.15,3.3,2.93,5.53,-1.9,-0.15,muro);
+ box(0.2,0.55,2.93,5.53,-1.1,-0.9,muro);
+ box(0.2,3.15,5.15,5.53,-1.05,-0.9,muro);
+ /* losa que techa el 2.º piso: alero continuo, NO se pica */
+ box(0,7,5.53,5.73,-20.85,0,muro);
+ box(0.9,1.02,5.515,5.53,-0.55,-0.43,NEGRO);box(2.1,2.22,5.515,5.53,-0.55,-0.43,NEGRO);
+ var mc=marcosNegros?NEGRO:ALUM;
+ vidrio(3.4,6.72,4.15,5.05,-0.1,mc,[4.23,5.06,5.89]);
+ vidrio(3.4,6.72,5.05,5.45,-0.1,mc,[4.5,5.6]);
+ box(3.4,6.72,5.45,5.53,-0.2,0,muro);
+}
+
+function tercerActual(){
+ /* muros laterales y columnas existentes, referenciales */
+ [[0,0.2],[6.8,7]].forEach(function(a){box(a[0],a[1],5.73,8.5,-20.85,-1.0,LADRILLO);});
+ box(0,0.3,5.73,8.3,-1.0,-0.7,'#bdbab3');box(6.7,7,5.73,8.3,-1.0,-0.7,'#bdbab3');
+ [0.06,0.22,6.78,6.94].forEach(function(x){box(x,x+0.025,8.3,9.0,-0.87,-0.845,'#4a4a4a');});
+}
+
+/* relleno del volumen del 3.er piso dejando dos vanos en el frente */
+function frente(x1,x2,v,c,zf){
+ var y1=5.73,y2=9.4,x=x1;
+ v.forEach(function(h){
+  box(x,h[0],y1,y2,zf-0.2,zf,c);
+  if(h[2]>y1)box(h[0],h[1],y1,h[2],zf-0.2,zf,c);
+  box(h[0],h[1],h[3],y2,zf-0.2,zf,c);x=h[1];});
+ box(x,x2,y1,y2,zf-0.2,zf,c);
+}
+
+function tercer(op){
+ var cuerpo=op==='B'?MEDIO:OSCURO;
+ /* muros laterales claros */
+ box(0,0.2,5.73,10.33,-20.85,0,CLARO);box(6.8,7,5.73,10.33,-20.85,0,CLARO);
+ if(abiertas){
+  /* diseño original: izquierda 20 cm hasta la columna; derecha rehundido de 10 cm (plano A-03) */
+  box(0.2,0.39,5.73,9.4,-1.05,-0.9,CLARO);
+  box(6.61,6.8,5.73,9.4,-0.3,-0.1,CLARO);
+ }else{
+  /* falsa ranura: rellena y rehundida solo 3 cm, sin fondo donde se junte basura */
+  box(0.2,0.39,5.73,9.4,-1.05,-0.03,RANURA);
+  box(6.61,6.8,5.73,9.4,-0.3,-0.03,RANURA);
+ }
+ /* retorno del volumen y fondo */
+ box(0.39,0.55,5.73,9.4,-0.9,0,cuerpo);
+ box(0.2,6.8,5.73,8.53,-20.85,-2.4,CLARO);
+ /* losa de azotea */
+ box(0.39,6.61,8.3,8.53,-2.4,-0.2,cuerpo);box(0.2,6.8,8.33,8.53,-20.85,-2.4,CLARO);
+ /* tabique del eje 2 y piso del balcón */
+ box(3.22,3.39,5.73,8.3,-0.95,0,cuerpo);
+ box(0.55,3.22,5.73,5.76,-0.9,0,'#9a7856');
+ if(op==='B'){
+  /* balcón y ventana más amplia */
+  frente(0.55,6.61,[[0.55,3.22,5.73,8.3],[3.8,6.15,6.55,8.3]],cuerpo,0);
+  vidrio(3.8,6.15,6.55,8.3,-0.08,NEGRO,[4.58,5.37]);
+  box(0,7,5.73,5.93,0,0.02,CLARO);
+ }else{
+  frente(0.55,6.61,[[0.55,3.22,5.73,8.3],[3.39,4.58,5.73,8.3]],cuerpo,0);
+  vidrio(3.39,4.58,5.73,8.3,-0.08,NEGRO,[3.77]);
+  box(3.39,4.58,6.68,6.73,-0.11,-0.05,NEGRO);
+ }
+ /* mampara corrediza y baranda de vidrio */
+ vidrio(0.55,3.22,5.73,8.3,-0.9,NEGRO,[1.88]);
+ box(0.55,3.2,5.76,6.7,-0.07,-0.05,'#bfe0ea',0.35);
+ box(0.55,3.22,6.7,6.76,-0.1,-0.02,MADERA);
+ if(op==='C'){
+  for(var x=3.45;x<5.65;x+=0.14)box(x,x+0.055,5.85,8.3,0.01,0.09,'#a8744a');
+  box(3.42,5.67,5.82,5.88,0,0.1,MADERA);box(3.42,5.67,8.27,8.33,0,0.1,MADERA);
+ }
+}
+
+function azotea(){
+ var c=OSCURO;
+ box(0.39,6.61,8.53,9.4,-0.2,0,c);
+ box(0.39,6.61,9.53,9.6,-0.12,0.02,MADERA);
+ [0.45,1.65,2.85,4.1,5.3,6.5].forEach(function(x){box(x,x+0.05,9.4,9.53,-0.08,-0.03,NEGRO);});
+ for(var i=0;i<26;i++){var p=new THREE.Mesh(new THREE.SphereGeometry(0.17,8,6),mat(i%2?'#4f7d3a':'#6a9a49'));p.position.set(-2.9+i*0.23,9.43+(i%3)*0.04,-0.45);grupo.add(p);}
+ box(0.4,6.6,9.1,9.35,-0.65,-0.25,'#55504a');
+ [0.45,2.45,4.55,6.5].forEach(function(x){box(x,x+0.08,8.53,10.93,-0.65,-0.57,MADERA);box(x,x+0.08,8.53,10.93,-3.0,-2.92,MADERA);box(x,x+0.08,10.82,10.93,-3.4,0.55,MADERA);});
+ for(var z=-3.35;z<0.55;z+=0.2)box(0,7,10.93,11.08,z,z+0.05,'#7a5233');
+}
+
+var op='A',verAz=true,negros=false,abiertas=false,RANURA='#a39f97';
+var TXT={
+ actual:'Estado actual, simplificado según las fotos: el frente del 3.er piso aún está abierto.',
+ A:'A. Caja oscura: la más parecida al diseño original.',
+ B:'B. Marco sobrio: gris medio, franja clara en la base y ventana más amplia.',
+ C:'C. Toque de madera: caja oscura con listones verticales.'};
+function armar(){
+ if(grupo){grupo.traverse(function(o){if(o.geometry)o.geometry.dispose();});scene.remove(grupo);}
+ grupo=new THREE.Group();scene.add(grupo);
+ base(op,negros);
+ if(op==='actual')tercerActual();else{tercer(op);if(verAz)azotea();else box(0.39,6.61,8.53,9.4,-0.2,0,op==='B'?MEDIO:OSCURO);}
+ box(-14,21,-0.2,0,-30,0.6,'#b8b5ae');box(-14,21,-0.25,-0.05,0.6,16,'#6d6e70');
+ document.getElementById('info').textContent=TXT[op]+' | Boceto referencial: no es plano de obra. Requiere revisión de arquitecto e ingeniero. No muestra poste ni cables.';
+}
+
+var az=-0.35,el=0.1,dist=22,objetivo=new THREE.Vector3(0,5.6,-1);
+function dibujar(){
+ cam.position.set(objetivo.x+dist*Math.sin(az)*Math.cos(el),objetivo.y+dist*Math.sin(el),objetivo.z+dist*Math.cos(az)*Math.cos(el));
+ cam.lookAt(objetivo);ren.render(scene,cam);}
+function ajustar(){
+ var w=innerWidth,h=innerHeight;ren.setSize(w,h);cam.aspect=w/h;cam.fov=w<h?58:38;cam.updateProjectionMatrix();dibujar();}
+var cv=ren.domElement,dedos={},prev=0;
+cv.addEventListener('pointerdown',function(e){dedos[e.pointerId]=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);});
+function soltar(e){delete dedos[e.pointerId];prev=0;}
+cv.addEventListener('pointerup',soltar);cv.addEventListener('pointercancel',soltar);
+cv.addEventListener('pointermove',function(e){
+ var a=dedos[e.pointerId];if(!a)return;var dx=e.clientX-a[0],dy=e.clientY-a[1];dedos[e.pointerId]=[e.clientX,e.clientY];
+ var k=Object.keys(dedos);
+ if(k.length>1){var p=dedos[k[0]],q=dedos[k[1]],d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(prev)zoom(prev/d);prev=d;}
+ else{az=Math.max(-1.35,Math.min(1.35,az-dx*0.006));el=Math.max(-0.25,Math.min(1.1,el+dy*0.005));}
+ dibujar();});
+function zoom(f){dist=Math.max(8,Math.min(60,dist*f));}
+cv.addEventListener('wheel',function(e){e.preventDefault();zoom(e.deltaY>0?1.08:0.93);dibujar();},{passive:false});
+document.querySelectorAll('button').forEach(function(b){b.onclick=function(){
+ if(b.dataset.op){op=b.dataset.op;document.querySelectorAll('[data-op]').forEach(function(x){x.classList.toggle('on',x===b);});armar();}
+ else if(b.id==='azo'){verAz=!verAz;b.classList.toggle('on',verAz);armar();}
+ else if(b.id==='ran'){abiertas=!abiertas;b.classList.toggle('on',abiertas);armar();}
+ else if(b.id==='marco'){negros=!negros;b.classList.toggle('on',negros);armar();}
+ else if(b.dataset.v){var v=b.dataset.v.split(',');az=+v[0];el=+v[1];}
+ else if(b.id==='png'){dibujar();var a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='fachada_'+op+'.png';a.click();}
+ dibujar();};});
+addEventListener('resize',ajustar);
+armar();ajustar();
+</script>
+</body>
+</html>
